@@ -76,24 +76,24 @@ int drive_rewind(Drive *drive);
  * in the SCSI-2 standard when performing the seek and tell operations
  */
 int drive_ensure_logical_block(Drive *drive);
+/** Ensures that writes are made synchronously */
+int drive_ensure_sync_writes(Drive *drive);
+/** Ensures that the drive doesn't read ahead, making benchmarks inaccurate */
+int drive_ensure_no_read_ahead(Drive *drive);
+/** Enables or disables compression */
+int drive_set_compression(Drive *drive, bool value);
 /** Seek to a tape block. */
-int drive_seek(Drive *drive, size_t block);
+int drive_seek(Drive *drive, int block);
 /** Tell which block the reader is on. */
-size_t drive_tell(const Drive *drive);
+int drive_tell(const Drive *drive);
 /**
  * Set the tape block size. A block size of 0 means variable block size.
  */
-int drive_set_block_size(Drive *drive, size_t block_size);
-/**
- * Write data to tape, padding it with zeroes to a block boundary when using
- * fixed-size blocks. The data is written as a single record.
+int drive_set_block_size(Drive *drive, int block_size);
+/** Write filemarks, which are kind of like an EOF.
+ * By convention, writing 2 filemarks one after another marks the end of data
  */
-int drive_write(Drive *drive, const void *data, size_t size);
-/**
- * Read data from tape, discarding any bytes beyond @p size when using
- * fixed-size blocks.
- */
-int drive_read(Drive *drive, void *data, size_t size);
+int drive_write_filemark(Drive *drive, int count);
 
 /** Open a changer device and read its drive and slot counts. */
 int changer_init(Changer *changer, const char *device_path);

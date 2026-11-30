@@ -14,8 +14,9 @@
 #include "logger.h"
 
 int changer_init(Changer *changer, const char *device_path) {
-    struct changer_params params;
     memset(changer, 0, sizeof(*changer));
+    struct changer_params params;
+    memset(&params, 0, sizeof(params));
     changer->fd = open(device_path, O_RDWR | O_CLOEXEC);
     if (changer->fd < 0) {
         log_perror();
@@ -27,7 +28,8 @@ int changer_init(Changer *changer, const char *device_path) {
         changer->fd = -1;
         return -1;
     }
-    if (params.cp_ndrives < 0 || params.cp_nslots < 0) {
+    if (params.cp_ndrives <= 0 || params.cp_nslots <= 0) {
+        log_error("Failed to init changer %s : Changer advertised 0 slots or drives", device_path);
         close(changer->fd);
         changer->fd = -1;
         errno = EPROTO;

@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 #include "logger.h"
+#include "stopwatch_utils.h"
 
 int drive_init(Drive *drive, const char *device_path) {
     struct mtget info;
@@ -32,7 +33,8 @@ int drive_init(Drive *drive, const char *device_path) {
     drive->block_size =
         (size_t)((info.mt_dsreg & MT_ST_BLKSIZE_MASK) >> MT_ST_BLKSIZE_SHIFT);
 
-    log_trace("Drive %s init, block size is %zu", device_path, drive->block_size);
+    log_trace("Drive %s init, block size is %zu", device_path,
+              drive->block_size);
 
     return 0;
 }
@@ -46,10 +48,13 @@ void drive_deinit(Drive *drive) {
 
 int drive_rewind(Drive *drive) {
     struct mtop op = {.mt_op = MTREW};
+    stopwatch_snapshot();
     if (ioctl(drive->fd, MTIOCTOP, &op) < 0) {
         log_perror();
         return -1;
     }
+    stopwatch_snapshot();
+    log_info("Rewound tape in %.0f ms", elapsed_io_ms(get_last_lap()));
     return 0;
 }
 
@@ -67,29 +72,76 @@ int drive_ensure_logical_block(Drive *drive) {
     return 0;
 }
 
-int drive_seek(Drive *drive, size_t block) {
-    struct mtop op = {.mt_op = MTSEEK, .mt_count = (int)block};
+int drive_ensure_sync_writes(Drive *drive) {
+    struct mtop op = {
+        .mt_op = MTSETDRVBUFFER,
+        .mt_count =
+            MT_ST_CLEARBOOLEANS | MT_ST_BUFFER_WRITES | MT_ST_ASYNC_WRITES,
+    };
+
     if (ioctl(drive->fd, MTIOCTOP, &op) < 0) {
         log_perror();
         return -1;
     }
+
     return 0;
 }
 
-size_t drive_tell(const Drive *drive) {
+int drive_ensure_no_read_ahead(Drive *drive) {
+    struct mtop op = {
+        .mt_op = MTSETDRVBUFFER,
+        .mt_count =
+            MT_ST_CLEARBOOLEANS | MT_ST_READ_AHEAD,
+    };
+
+    if (ioctl(drive->fd, MTIOCTOP, &op) < 0) {
+        log_perror();
+        return -1;
+    }
+
+    return 0;
+}
+
+int drive_set_compression(Drive *drive, bool value) {
+    struct mtop op = {
+        .mt_op = MTCOMPRESSION,
+        .mt_count = value,
+    };
+
+    if (ioctl(drive->fd, MTIOCTOP, &op) < 0) {
+        log_perror();
+        return -1;
+    }
+
+    return 0;
+}
+
+int drive_seek(Drive *drive, int block) {
+    if (block == 0) {
+        return drive_rewind(drive);
+    }
+    struct mtop op = {.mt_op = MTSEEK, .mt_count = block};
+    stopwatch_snapshot();
+    if (ioctl(drive->fd, MTIOCTOP, &op) < 0) {
+        log_perror();
+        return -1;
+    }
+    stopwatch_snapshot();
+    log_info("Seeked in %.0f ms", elapsed_io_ms(get_last_lap()));
+    return 0;
+}
+
+int drive_tell(const Drive *drive) {
     struct mtpos pos;
     if (ioctl(drive->fd, MTIOCPOS, &pos) < 0) {
         log_perror();
-        return SIZE_MAX;
+        return -1;
     }
-    return (size_t)pos.mt_blkno;
+    return pos.mt_blkno;
 }
 
-int drive_set_block_size(Drive *drive, size_t block_size) {
-    struct mtop op = {
-        .mt_op = MTSETBLK,
-        .mt_count = (int)block_size
-    };
+int drive_set_block_size(Drive *drive, int block_size) {
+    struct mtop op = {.mt_op = MTSETBLK, .mt_count = block_size};
     if (ioctl(drive->fd, MTIOCTOP, &op) < 0) {
         log_perror();
         return -1;
@@ -98,52 +150,14 @@ int drive_set_block_size(Drive *drive, size_t block_size) {
     return 0;
 }
 
-int drive_write(Drive *drive, const void *data, size_t size) {
-    void *to_write = data;
-    size_t buffer_size = size;
-    if (drive->block_size != 0) {
-        size_t blocks = size / drive->block_size + 1;
-        buffer_size = blocks * drive->block_size;
-        to_write = malloc(buffer_size);
-        memcpy(to_write, data, size);
-    }
-
-    size_t written = write(drive->fd, to_write, buffer_size);
-
-    if (drive->block_size != 0) {
-        free(to_write);
-    }
-
-    if (written != buffer_size) {
+int drive_write_filemark(Drive *drive, int count) {
+    struct mtop op = {
+        .mt_op = MTWEOF,
+        .mt_count = count,
+    };
+    if (ioctl(drive->fd, MTIOCTOP, &op) < 0) {
         log_perror();
-        return 1;
-    }
-    return 0;
-}
-
-int drive_read(Drive *drive, void *data, size_t size) {
-    void *to_read = data;
-    size_t buffer_size = size;
-    if (drive->block_size != 0) {
-        size_t blocks = size / drive->block_size + 1;
-        buffer_size = blocks * drive->block_size;
-        to_read = malloc(buffer_size);
-        memcpy(to_read, data, size);
-    }
-
-    size_t bytes_read = read(drive->fd, to_read, buffer_size);
-
-    if (bytes_read != buffer_size) {
-        log_perror();
-        if (drive->block_size != 0) {
-            free(to_read);
-        }
-        return 1;
-    }
-
-    if (drive->block_size != 0) {
-        memcpy(data, to_read, size);
-        free(to_read);
+        return -1;
     }
     return 0;
 }

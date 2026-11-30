@@ -15,6 +15,7 @@ target_sources(tapelibrary
     src/drive.c
     src/drive.c
     src/library.c
+    src/stopwatch_utils.c
 
   PUBLIC
     FILE_SET HEADERS

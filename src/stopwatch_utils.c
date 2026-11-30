@@ -11,7 +11,6 @@ static size_t laps_capacity;
 static Snapshot *laps;
 
 void __attribute__((constructor)) init_stopwatch();
-void __attribute__((destructor)) deinit_stopwatch();
 
 void init_stopwatch() {
     n_laps = 0;
@@ -23,11 +22,6 @@ void init_stopwatch() {
         exit(1);
     }
     log_trace("initialized stopwatch")
-}
-
-void deinit_stopwatch() {
-    n_laps = 0;
-    free(laps);
 }
 
 int reset_stopwatch() {
