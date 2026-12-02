@@ -38,7 +38,7 @@ int setup_drive(Drive *drive) {
     return 0;
 }
 
-static long benchmark_writes(Drive *drive, FILE *write_file) {
+static long benchmark_writes(Drive *drive, FILE *output_file) {
     drive_rewind(drive);
 
     char *data = calloc(IO_SIZE, 1);
@@ -74,7 +74,7 @@ static long benchmark_writes(Drive *drive, FILE *write_file) {
         log_trace("Total written: %zu GB",
                   (current_block * BLOCK_SIZE) / (1l GB));
 
-        fprintf(write_file, "%zu,%zu,%.2f\n", previous_block, current_block,
+        fprintf(output_file, "%zu,%zu,%.2f\n", previous_block, current_block,
                 elapsed_io_ms(get_last_lap()));
     } while (written == IO_SIZE);
 
@@ -82,7 +82,7 @@ static long benchmark_writes(Drive *drive, FILE *write_file) {
     return current_block;
 }
 
-static long benchmark_reads(Drive *drive, FILE *read_file) {
+static long benchmark_reads_all_tape(Drive *drive, FILE *output_file) {
     drive_rewind(drive);
 
     char *data = calloc(IO_SIZE, 1);
@@ -116,7 +116,7 @@ static long benchmark_reads(Drive *drive, FILE *read_file) {
 
         log_trace("Total read: %zu GB", (current_block * BLOCK_SIZE) / (1l GB));
 
-        fprintf(read_file, "%zu,%zu,%.2f\n", previous_block, current_block,
+        fprintf(output_file, "%zu,%zu,%.2f\n", previous_block, current_block,
                 elapsed_io_ms(get_last_lap()));
     } while (bytes_read == IO_SIZE);
 
@@ -136,6 +136,32 @@ static long benchmark_seeks(Drive *drive, FILE *seek_file) {
     return 0;
 }
 
+static int benchmark_reads(Drive *drive, FILE *output_file) {
+    char *data = malloc(IO_SIZE);
+
+    for (size_t data_size = BLOCK_SIZE; data_size <= IO_SIZE; data_size += BLOCK_SIZE) {
+        // BOT behaves weirdly sometimes so we seek a bit further
+        force_seek(drive, 4096);
+
+        stopwatch_snapshot();
+        int bytes_read = read(drive->fd, data, data_size);
+        stopwatch_snapshot();
+
+        if (bytes_read != data_size) {
+            log_perror();
+            free(data);
+            return -1;
+        }
+
+        log_trace("Read %.3lf MB", (double)data_size / (double)(1l MB));
+        fprintf(output_file, "%zu,%.2f\n", data_size, elapsed_io_ms(get_last_lap()));
+    }
+
+    free(data);
+
+    return 0;
+}
+
 int benchmark_drive(Drive *drive) {
     log_debug("Setting up folder");
     if (mkdir("drvbench", 0755) < 0 && errno != EEXIST) {
@@ -145,6 +171,7 @@ int benchmark_drive(Drive *drive) {
     FILE *meta_file = fopen("drvbench/meta.toml", "w");
     FILE *write_file = fopen("drvbench/write.csv", "w");
     FILE *read_file = fopen("drvbench/read.csv", "w");
+    FILE *read_size_file = fopen("drvbench/read_size.csv", "w");
     FILE *seek_file = fopen("drvbench/seek.csv", "w");
     if (!meta_file || !write_file) {
         log_perror();
@@ -167,7 +194,7 @@ int benchmark_drive(Drive *drive) {
         return -1;
     }
 
-    long blocks_read = benchmark_reads(drive, read_file);
+    long blocks_read = benchmark_reads_all_tape(drive, read_file);
     if (blocks_read == -1) {
         return -1;
     }
@@ -175,6 +202,10 @@ int benchmark_drive(Drive *drive) {
     if (blocks_written != blocks_read) {
         log_warn("Amount of blocks written and read don't match (%zu != %zu)",
                  blocks_written, blocks_read);
+    }
+
+    if (benchmark_reads(drive, read_size_file)) {
+        return -1;
     }
 
     fprintf(meta_file, "block_size = %zu\n", BLOCK_SIZE);
@@ -185,6 +216,7 @@ int benchmark_drive(Drive *drive) {
     fclose(meta_file);
     fclose(write_file);
     fclose(read_file);
+    fclose(read_size_file);
     fclose(seek_file);
 
     log_info("Done benchmarking drive");
