@@ -1,7 +1,6 @@
 #define _GNU_SOURCE
 #include "tapelib.h"
 
-#include <errno.h>
 #include <fcntl.h>
 #include <linux/mtio.h>
 #include <stdint.h>
@@ -12,7 +11,6 @@
 #include <unistd.h>
 
 #include "logger.h"
-#include "stopwatch_utils.h"
 
 int drive_init(Drive *drive, const char *device_path) {
     struct mtget info;
@@ -47,14 +45,12 @@ void drive_deinit(Drive *drive) {
 }
 
 int drive_rewind(Drive *drive) {
+    log_debug("Rewinding tape");
     struct mtop op = {.mt_op = MTREW};
-    stopwatch_snapshot();
     if (ioctl(drive->fd, MTIOCTOP, &op) < 0) {
         log_perror();
         return -1;
     }
-    stopwatch_snapshot();
-    log_info("Rewound tape in %.0f ms", elapsed_io_ms(get_last_lap()));
     return 0;
 }
 
@@ -120,14 +116,12 @@ int drive_seek(Drive *drive, int block) {
     if (block == 0) {
         return drive_rewind(drive);
     }
+    log_debug("Seeking to %d", block);
     struct mtop op = {.mt_op = MTSEEK, .mt_count = block};
-    stopwatch_snapshot();
     if (ioctl(drive->fd, MTIOCTOP, &op) < 0) {
         log_perror();
         return -1;
     }
-    stopwatch_snapshot();
-    log_info("Seeked in %.0f ms", elapsed_io_ms(get_last_lap()));
     return 0;
 }
 

@@ -15,7 +15,6 @@ target_sources(tapelibrary
     src/drive.c
     src/drive.c
     src/library.c
-    src/stopwatch_utils.c
 
   PUBLIC
     FILE_SET HEADERS
@@ -26,12 +25,12 @@ target_sources(tapelibrary
 )
 
 ##### Tape manipulation util #####
-add_executable(tape)
-target_sources(tape
+add_executable(tapectl)
+target_sources(tapectl
   PRIVATE
-    src/tape.c
+    src/tapectl.c
 )
-target_link_libraries(tape tapelibrary)
+target_link_libraries(tapectl tapelibrary)
 
 ##### Benchmark #####
 add_executable(bench)
@@ -45,5 +44,5 @@ target_sources(bench
 target_link_libraries(bench tapelibrary)
 target_link_libraries(bench m)
 
-install(TARGETS tapelibrary)
-install(TARGETS tape)
+install(TARGETS tapectl)
+install(TARGETS tapelibrary FILE_SET HEADERS)

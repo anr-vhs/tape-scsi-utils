@@ -12,9 +12,9 @@
 #include "tapelib.h"
 
 #define KB *1024
-#define MB KB KB
-#define GB KB MB
-#define TB KB GB
+#define MB *1024 KB
+#define GB *1024 MB
+#define TB *1024 GB
 
 static const size_t BLOCK_SIZE = 512 KB;
 static const size_t IO_SIZE = 2 * 1024 * BLOCK_SIZE;
@@ -138,11 +138,12 @@ static long benchmark_seeks(Drive *drive, FILE *seek_file) {
 
 static int benchmark_reads(Drive *drive, FILE *output_file) {
     char *data = malloc(IO_SIZE);
+    force_seek(drive, 10029056);
 
-    for (size_t data_size = BLOCK_SIZE; data_size <= IO_SIZE; data_size += BLOCK_SIZE) {
-        // BOT behaves weirdly sometimes so we seek a bit further
-        force_seek(drive, 4096);
+    size_t increment_size = BLOCK_SIZE * 2;
 
+    for (size_t data_size = increment_size; data_size <= IO_SIZE;
+         data_size += increment_size) {
         stopwatch_snapshot();
         int bytes_read = read(drive->fd, data, data_size);
         stopwatch_snapshot();
@@ -154,7 +155,8 @@ static int benchmark_reads(Drive *drive, FILE *output_file) {
         }
 
         log_trace("Read %.3lf MB", (double)data_size / (double)(1l MB));
-        fprintf(output_file, "%zu,%.2f\n", data_size, elapsed_io_ms(get_last_lap()));
+        fprintf(output_file, "%zu,%.2f\n", data_size,
+                elapsed_io_ms(get_last_lap()));
     }
 
     free(data);

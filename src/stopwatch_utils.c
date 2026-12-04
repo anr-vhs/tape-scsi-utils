@@ -21,7 +21,7 @@ void init_stopwatch() {
         log_perror();
         exit(1);
     }
-    log_trace("initialized stopwatch")
+    log_trace("initialized stopwatch");
 }
 
 int reset_stopwatch() {
@@ -38,7 +38,7 @@ int reset_stopwatch() {
 static Snapshot *next_snapshot() {
     n_laps++;
     if (n_laps >= laps_capacity) {
-        log_trace("not enough capacity (%lu), doubling size", laps_capacity)
+        log_trace("not enough capacity (%lu), doubling size", laps_capacity);
         laps_capacity *= 2;
         laps = reallocarray(laps, laps_capacity, sizeof(Snapshot));
     }
